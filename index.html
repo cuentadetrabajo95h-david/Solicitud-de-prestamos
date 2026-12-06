@@ -16,7 +16,6 @@
 
     /* Encabezado */
     .hero{background:var(--navy);color:#fff;text-align:center;padding:30px 16px 32px;border-bottom:4px solid #3f7cc4}
-    .brand{display:inline-block;font-size:14px;font-weight:600;letter-spacing:.02em;color:#bcd0e8;margin:0 0 8px}
     .hero h1{margin:0;font-size:clamp(26px,5vw,36px);font-weight:700;letter-spacing:-.01em}
     .hero p{margin:10px auto 0;max-width:560px;color:#d5e2f2;font-size:17px;line-height:1.45}
 
@@ -79,13 +78,27 @@
     .success p{line-height:1.6}
     .small{font-size:14px;color:var(--muted);line-height:1.55}
 
+    /* Ventana de envío */
+    .overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(18,51,92,.6);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+    .overlay[hidden]{display:none}
+    .dialog{background:#fff;border-radius:16px;padding:32px 28px 26px;width:100%;max-width:380px;text-align:center;box-shadow:0 20px 50px #0a1a3066;animation:pop .22s ease-out}
+    .dialog h3{margin:18px 0 8px;font-size:20px;color:var(--navy)}
+    .dialog p{margin:0;line-height:1.5;color:var(--muted);font-size:15px}
+    .spinner{width:56px;height:56px;margin:0 auto;border-radius:50%;border:5px solid #dbe5f1;border-top-color:var(--navy);animation:spin .8s linear infinite}
+    .done-check{width:56px;height:56px;margin:0 auto;border-radius:50%;background:var(--green-soft);color:var(--green);font-size:32px;line-height:56px;animation:pop .25s ease-out}
+    .done-check[hidden],.spinner[hidden],.sending-bar[hidden],#sendingNote[hidden]{display:none}
+    .sending-bar{height:5px;border-radius:5px;background:#e6ecf3;margin:20px 0 14px;overflow:hidden}
+    .sending-bar span{display:block;height:100%;width:40%;border-radius:5px;background:var(--blue);animation:slide 1.2s ease-in-out infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+    @keyframes pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+
     @media(max-width:700px){.form-grid,.choices{grid-template-columns:1fr}.hero{padding:24px 12px 26px}.card{padding:20px 16px}.audio-actions button{flex:1 1 100%}}
     @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   </style>
 </head>
 <body>
-  <header class="hero">
-    <span class="brand">365 Préstamos Online</span>
+  <header class="hero" id="heroHeader">
     <h1>Solicitud de préstamo</h1>
     <p>Completa tus datos y graba tu solicitud con tu propia voz</p>
   </header>
@@ -192,6 +205,16 @@
       <p class="small" id="requestId"></p>
     </section>
   </main>
+  <div class="overlay" id="sendingOverlay" role="alertdialog" aria-modal="true" aria-labelledby="sendingTitle" aria-describedby="sendingText" hidden>
+    <div class="dialog">
+      <div class="spinner" id="sendingSpinner"></div>
+      <div class="done-check" id="sendingCheck" hidden>✓</div>
+      <h3 id="sendingTitle">Enviando tu solicitud</h3>
+      <p id="sendingText" aria-live="polite">Preparando tu audio...</p>
+      <div class="sending-bar" id="sendingBar"><span></span></div>
+      <p class="small" id="sendingNote">Por favor, no cierres esta ventana.</p>
+    </div>
+  </div>
 <script>
   const $ = id => document.getElementById(id);
   // Pega aquí la URL /exec de la implementación web de Apps Script.
@@ -269,10 +292,18 @@
     }
   }
 
+  // Da formato 00000000-0 al DUI; se ejecuta antes de validar para abrir la siguiente casilla al instante.
+  function formatDui(input){
+    let v=input.value.replace(/\D/g,'').slice(0,9);
+    if(v.length>8) v=v.slice(0,8)+'-'+v.slice(8);
+    if(input.value!==v) input.value=v;
+  }
+
   stepFields.forEach(el=>{
     el.querySelectorAll('input,select').forEach(ctrl=>{
       ['input','change','blur'].forEach(evt=>ctrl.addEventListener(evt,()=>{
         if(evt==='blur') el.dataset.touched='1';
+        if(ctrl.id==='dui') formatDui(ctrl);
         validateField(el); checkAudioStale(); revealNext(); updateScript();
         const next=stepFields.find(x=>!x.hidden && !validStep(x));
         if(next && validStep(el) && next!==el) next.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -341,11 +372,6 @@
   });
   document.querySelectorAll('input[name="rango"]').forEach(el=>el.addEventListener('change',()=>{updateMontoRules();revealNext();}));
   $('monto').addEventListener('input',()=>{ refreshMontoValidity(); updateScript(); });
-  $('dui').addEventListener('input',e=>{
-    let v=e.target.value.replace(/\D/g,'').slice(0,9);
-    if(v.length>8) v=v.slice(0,8)+'-'+v.slice(8);
-    e.target.value=v; updateScript();
-  });
 
   /* ---------- Grabación de audio ---------- */
   function setRecordingStatus(){
@@ -489,6 +515,23 @@
       reader.readAsDataURL(blob);
     });
   }
+  function showSending(msg){
+    $('sendingTitle').textContent='Enviando tu solicitud';
+    $('sendingText').textContent=msg;
+    $('sendingSpinner').hidden=false; $('sendingCheck').hidden=true;
+    $('sendingBar').hidden=false; $('sendingNote').hidden=false;
+    $('sendingOverlay').hidden=false; document.body.style.overflow='hidden';
+  }
+  function setSending(msg){ $('sendingText').textContent=msg; }
+  function hideSending(){ $('sendingOverlay').hidden=true; document.body.style.overflow=''; }
+  async function sendingDone(){
+    $('sendingTitle').textContent='¡Solicitud enviada!';
+    $('sendingText').textContent='Tu información fue enviada correctamente.';
+    $('sendingSpinner').hidden=true; $('sendingCheck').hidden=false;
+    $('sendingBar').hidden=true; $('sendingNote').hidden=true;
+    await new Promise(r=>setTimeout(r,1300));
+    hideSending();
+  }
   async function submitForm(e){
     e.preventDefault(); clearError();
     if(mediaRecorder && mediaRecorder.state==='recording'){showError('Primero detén la grabación.');return;}
@@ -503,6 +546,7 @@
     const form=$('loanForm');
     if(!form.reportValidity()) return;
     $('submitBtn').disabled=true; $('submitBtn').textContent='Enviando solicitud...';
+    showSending('Preparando tu audio...');
     try{
       const audioBase64=await blobToBase64(audioBlob);
       const payload={
@@ -514,14 +558,17 @@
       if(!APPS_SCRIPT_URL || APPS_SCRIPT_URL.indexOf('https://script.google.com/macros/s/')!==0){
         throw new Error('Falta configurar la URL de Apps Script en la constante APPS_SCRIPT_URL del archivo index.html.');
       }
+      setSending('Enviando tu información y tu nota de voz...');
       // Apps Script no habilita CORS para una llamada fetch normal desde GitHub Pages.
       // Se envía como text/plain y no-cors; el servidor procesa la solicitud aunque
       // el navegador no permita leer la respuesta entre dominios.
       await fetch(APPS_SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
-      $('formCard').hidden=true; $('successCard').hidden=false;
+      await sendingDone();
+      $('heroHeader').hidden=true; $('formCard').hidden=true; $('successCard').hidden=false;
       $('requestId').textContent='Tu solicitud fue enviada. Conserva este mensaje como confirmación.';
       window.scrollTo({top:0,behavior:'smooth'});
     }catch(err){
+      hideSending();
       showError(err.message||'No se pudo preparar el audio.');
       $('submitBtn').disabled=false; $('submitBtn').textContent='Enviar solicitud';
     }
