@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- Versión 2026-12-06 v3: DUI automático, sin marca en encabezado, ventana de envío -->
+<!-- Versión 2026-12-06 v4: desembolso 2.º, cuenta nueva por WhatsApp, fecha/hora a la par, confirmación por WhatsApp -->
 <html lang="es">
 <head>
   <base target="_top">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Solicitud de préstamo</title>
-  <meta name="app-version" content="2026-12-06-v3">
+  <meta name="app-version" content="2026-12-06-v4">
   <style>
     :root{
       --navy:#12335c;--blue:#1d4f91;--blue-soft:#e9f0f9;--bg:#f1f4f8;--ink:#14243a;--muted:#5a6a7d;
@@ -53,10 +53,10 @@
 
     /* Audio */
     .audio-box{background:#f7f9fc;border:1.5px solid var(--line);border-radius:12px;padding:18px;transition:border-color .2s,background .2s}
-    .audio-box.recording{border-color:var(--rec);background:var(--rec-soft)}
+    .audio-box.recording{border-color:#8fd0a6;background:#eaf7ee}
     .audio-box p{margin:0 0 10px;line-height:1.5}
     .script{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;padding:15px 16px;line-height:1.7;font-size:17px;margin:12px 0 14px}
-    .audio-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .audio-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
     .status{font-size:14px;margin-top:12px;color:var(--muted);line-height:1.5}
     .status.warn{color:#8a5a00;background:#fff6e0;border:1px solid #f0d9a0;border-radius:8px;padding:10px 12px}
     .audio-box.recording .status{color:var(--rec);font-weight:700;font-size:16px}
@@ -70,7 +70,7 @@
     button:disabled{opacity:.5;cursor:not-allowed}
     .record{background:var(--rec);color:#fff}
     .stop{background:#e3e9f1;color:#22384f}
-    .play{background:var(--green-soft);color:var(--green)}
+    .play{background:var(--green-soft);color:var(--green);grid-column:1/-1}
     .primary{background:var(--navy);color:#fff;width:100%;margin-top:22px;min-height:54px;font-size:16px}
 
     .error{color:var(--danger);background:var(--danger-soft);border:1px solid #efc9c9;padding:12px 14px;border-radius:8px;margin:16px 0 0;display:none;line-height:1.45}
@@ -79,6 +79,23 @@
     .success h2{color:var(--navy);margin:0 0 12px}
     .success p{line-height:1.6}
     .small{font-size:14px;color:var(--muted);line-height:1.55}
+
+    /* Distribución de campos */
+    .field.span2{grid-column:1/-1}
+    .date-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:0 14px}
+    .date-grid .full{grid-column:1/-1}
+
+    /* Aviso de cuenta nueva y botones de WhatsApp */
+    .account-notice{margin-top:12px;background:var(--blue-soft);border:1px solid #c5d7ee;border-left:4px solid var(--blue);border-radius:8px;padding:14px 16px}
+    .account-notice[hidden]{display:none}
+    .account-notice p{margin:0;line-height:1.5;font-size:14.5px;color:var(--ink)}
+    .btn-wa{display:inline-flex;align-items:center;justify-content:center;background:#2f9e60;color:#fff;text-decoration:none;font-weight:700;font-size:15px;line-height:1.3;text-align:center;padding:13px 22px;border-radius:8px;min-height:48px;transition:filter .15s,transform .05s}
+    .btn-wa:hover{filter:brightness(.95)}
+    .btn-wa:active{transform:translateY(1px)}
+    .btn-wa:focus-visible{outline:3px solid #2f9e6055;outline-offset:2px}
+    .account-notice .btn-wa{margin-top:12px;width:100%}
+    .success-text{margin:0;font-size:20px;font-weight:600;line-height:1.4;color:var(--navy)}
+    .success .btn-wa{margin-top:22px}
 
     /* Ventana de envío */
     .overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(18,51,92,.6);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
@@ -89,13 +106,14 @@
     .spinner{width:56px;height:56px;margin:0 auto;border-radius:50%;border:5px solid #dbe5f1;border-top-color:var(--navy);animation:spin .8s linear infinite}
     .done-check{width:56px;height:56px;margin:0 auto;border-radius:50%;background:var(--green-soft);color:var(--green);font-size:32px;line-height:56px;animation:pop .25s ease-out}
     .done-check[hidden],.spinner[hidden],.sending-bar[hidden],#sendingNote[hidden]{display:none}
+    .dialog .sending-alert{background:#fff6e0;border:1px solid #f0d9a0;color:#7a5200;border-radius:8px;padding:11px 13px;font-size:14px;line-height:1.45;text-align:left}
     .sending-bar{height:5px;border-radius:5px;background:#e6ecf3;margin:20px 0 14px;overflow:hidden}
     .sending-bar span{display:block;height:100%;width:40%;border-radius:5px;background:var(--blue);animation:slide 1.2s ease-in-out infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
     @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
     @keyframes pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
 
-    @media(max-width:700px){.form-grid,.choices{grid-template-columns:1fr}.hero{padding:24px 12px 26px}.card{padding:20px 16px}.audio-actions button{flex:1 1 100%}}
+    @media(max-width:700px){.form-grid{grid-template-columns:1fr}.hero{padding:24px 12px 26px}.card{padding:20px 16px}.choices{gap:8px}.choice{padding:12px 10px;gap:8px;font-size:14px;line-height:1.3}.audio-actions button{padding:13px 10px}.date-grid{gap:0 10px}.readonly,.readonly:hover,.readonly:focus{font-size:14px;padding:12px 10px}}
     @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   </style>
 </head>
@@ -117,60 +135,59 @@
             <div class="field-error">Selecciona la gestión que deseas realizar.</div>
           </div>
           <div class="field" data-step="1" hidden>
+            <label for="desembolso">¿Dónde se hará el desembolso? <span class="required">*</span></label>
+            <select id="desembolso" required><option value="">Seleccione una opción</option><option>A mi cuenta ya registrada</option><option>Nueva cuenta</option></select>
+            <div class="field-error">Selecciona dónde deseas recibir el desembolso.</div>
+            <div class="account-notice" id="accountNotice" role="status" hidden>
+              <p>Para continuar con tu solicitud, primero debes notificar el cambio de cuenta de banco.</p>
+              <a class="btn-wa" href="https://wa.me/50374934571?text=Hola%2C%20necesito%20que%20mi%20nuevo%20pr%C3%A9stamo%20sea%20depositado%20a%20otra%20cuenta%20diferente.%20Me%20ayuda%20por%20favor." target="_blank" rel="noopener">Notificar cambio de cuenta de banco</a>
+            </div>
+          </div>
+          <div class="field" data-step="2" hidden>
             <label for="nombre">Nombre completo <span class="required">*</span></label>
             <input id="nombre" type="text" autocomplete="name" minlength="4" required>
             <div class="hint">Nombre completo según DUI.</div><div class="field-error">Escribe tu nombre completo (mínimo 4 caracteres).</div>
           </div>
-          <div class="field" data-step="2" hidden>
+          <div class="field" data-step="3" hidden>
             <label for="dui">Número de DUI <span class="required">*</span></label>
             <input id="dui" type="text" inputmode="numeric" placeholder="00000000-0" maxlength="10" required>
             <div class="hint">Formato: 00000000-0.</div><div class="field-error">Ingresa un DUI válido con el formato 00000000-0.</div>
           </div>
-          <div class="field" data-step="3" hidden>
+          <div class="field span2" data-step="4" data-kind="rango" hidden>
             <label>Monto a solicitar <span class="required">*</span></label>
             <div class="choices">
-              <label class="choice"><input type="radio" name="rango" value="menor" required> Menor a $100</label>
-              <label class="choice"><input type="radio" name="rango" value="mayor"> Igual o mayor a $100</label>
+              <label class="choice"><input type="radio" name="rango" value="menor" required> Menor a $100.00</label>
+              <label class="choice"><input type="radio" name="rango" value="mayor"> Igual o mayor a $100.00</label>
             </div>
             <div class="field-error" id="rangoError">Selecciona el rango del monto.</div>
           </div>
-          <div class="field" data-step="4" hidden>
+          <div class="field" data-step="5" hidden>
             <label for="monto">Monto solicitado ($) <span class="required">*</span></label>
             <input id="monto" type="number" min="0.01" step="0.01" placeholder="0.00" inputmode="decimal" required>
             <div class="hint" id="montoHint">Ingresa el monto solicitado.</div><div class="field-error" id="montoError">El monto no corresponde al rango seleccionado.</div>
           </div>
-          <div class="field" data-step="5" hidden>
+          <div class="field" data-step="6" hidden>
             <label for="destino">Destino del préstamo <span class="required">*</span></label>
             <select id="destino" required>
               <option value="">Seleccione el destino</option><option>Gastos de hogar</option><option>Gastos de salud</option><option>Gastos de negocio</option><option>Gastos de educación</option><option>Cancelar otras deudas</option>
             </select><div class="field-error">Selecciona el destino del préstamo.</div>
           </div>
-          <div class="field" data-step="6" hidden>
-            <label for="desembolso">¿Dónde se hará el desembolso? <span class="required">*</span></label>
-            <select id="desembolso" required><option value="">Seleccione una opción</option><option>A mi cuenta ya registrada</option><option>Nueva cuenta</option></select>
-            <div class="field-error">Selecciona dónde deseas recibir el desembolso.</div>
-          </div>
-          <div class="field" data-step="7" hidden>
-            <label for="recordatorio">Recordatorio de pago <span class="required">*</span></label>
-            <select id="recordatorio" required><option value="">Seleccione una opción</option><option>Llamada telefónica</option><option>Correo electrónico</option><option>Mensaje de texto en WhatsApp</option></select>
-            <div class="hint">Escoge cómo deseas recibir recordatorios.</div><div class="field-error">Selecciona una opción de recordatorio.</div>
-          </div>
         </div>
         <h2 class="section-title" id="dateTitle" hidden>2. Fecha y saludo</h2>
-        <div class="form-grid">
-          <div class="field" data-step="8" hidden>
+        <div class="date-grid">
+          <div class="field" data-step="7" data-readonly="1" hidden>
             <label for="fechaView">Fecha de solicitud</label>
             <input id="fechaView" type="text" class="readonly" readonly tabindex="-1" aria-readonly="true">
             <input id="fecha" type="hidden">
             <div class="hint">Fecha asignada automáticamente.</div>
           </div>
-          <div class="field" data-step="9" hidden>
+          <div class="field" data-step="8" data-readonly="1" hidden>
             <label for="horaView">Hora</label>
             <input id="horaView" type="text" class="readonly" readonly tabindex="-1" aria-readonly="true">
             <input id="hora" type="hidden">
             <div class="hint">Hora local asignada automáticamente.</div>
           </div>
-          <div class="field" data-step="10" hidden>
+          <div class="field full" data-step="9" hidden>
             <label for="saludo">¿Cómo prefiere saludar hoy? <span class="required">*</span></label>
             <select id="saludo" required><option value="">Seleccione un saludo</option><option value="buenos días">buenos días</option><option value="buenas tardes">buenas tardes</option><option value="buenas noches">buenas noches</option></select>
             <div class="hint">El saludo se sugiere según la hora actual.</div><div class="field-error">Selecciona el saludo.</div>
@@ -186,9 +203,7 @@
             <button type="button" class="record" id="recordBtn">● Grabar</button>
             <button type="button" class="stop" id="stopBtn" disabled>■ Detener</button>
             <button type="button" class="play" id="playBtn" disabled>▶ Reproducir</button>
-            <button type="button" class="stop" id="chooseAudioBtn">Elegir archivo de audio</button>
           </div>
-          <input type="file" id="audioFileInput" accept="audio/*" capture="user" hidden>
           <div class="status" id="audioStatus" aria-live="polite">Duración máxima: 5 minutos. Aún no has grabado el audio.</div>
           <audio id="audioPreview" controls style="width:100%;margin-top:12px;display:none"></audio>
         </div>
@@ -201,10 +216,8 @@
     </section>
     <section class="card success" id="successCard" hidden>
       <div class="check">✓</div>
-      <h2>¡Gracias!</h2>
-      <p>Tu solicitud fue recibida correctamente.</p>
-      <p>Envía la palabra <strong>Completada</strong> por WhatsApp y mantente a la espera mientras revisamos tu solicitud.</p>
-      <p class="small" id="requestId"></p>
+      <p class="success-text">Tu solicitud fue recibida correctamente.</p>
+      <a class="btn-wa" id="confirmBtn" href="https://wa.me/50374934571?text=Hola%2C%20le%20confirmo%20que%20ya%20envi%C3%A9%20la%20solicitud%20de%20mi%20pr%C3%A9stamo%2C%20puede%20revisar%20por%20favor." target="_blank" rel="noopener">Confirmar que llené solicitud</a>
     </section>
   </main>
   <div class="overlay" id="sendingOverlay" role="alertdialog" aria-modal="true" aria-labelledby="sendingTitle" aria-describedby="sendingText" hidden>
@@ -214,7 +227,7 @@
       <h3 id="sendingTitle">Enviando tu solicitud</h3>
       <p id="sendingText" aria-live="polite">Preparando tu audio...</p>
       <div class="sending-bar" id="sendingBar"><span></span></div>
-      <p class="small" id="sendingNote">Por favor, no cierres esta ventana.</p>
+      <p class="sending-alert" id="sendingNote"><strong>Importante:</strong> no cierres ni actualices esta página hasta que el envío termine.</p>
     </div>
   </div>
 <script>
@@ -223,7 +236,7 @@
   const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzc9KOBkTMvM0ydqefFmgc40nVOS1lvkG6ToVHG3_15ra0BMFjrdiZvno5Dpz0YEVzm/exec';
   let mediaRecorder = null, audioBlob = null, audioUrl = null, audioSignature = '';
   let audioStream = null, recordedChunks = [];
-  let recordingTimer = null, recordingSeconds = 0, finalizing = false;
+  let recordingTimer = null, recordingSeconds = 0, finalizing = false, sending = false;
   const MAX_SECONDS = 300;
   const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -237,10 +250,12 @@
   const stepFields = Array.from(document.querySelectorAll('[data-step]')).sort((a,b)=>Number(a.dataset.step)-Number(b.dataset.step));
   function validStep(el){
     // Fecha y hora son informativos (los asigna el sistema) y nunca bloquean el siguiente campo.
-    if(el.dataset.step==='8' || el.dataset.step==='9') return true;
+    if(el.dataset.readonly) return true;
     const id=el.querySelector('input:not([type=radio]),select');
-    if(el.dataset.step==='3') return !!document.querySelector('input[name="rango"]:checked');
+    if(el.dataset.kind==='rango') return !!document.querySelector('input[name="rango"]:checked');
     if(!id) return true;
+    // Con "Nueva cuenta" no se puede continuar: primero se notifica el cambio por WhatsApp.
+    if(id.id==='desembolso') return id.value==='A mi cuenta ya registrada';
     if(id.id==='monto'){
       const range=document.querySelector('input[name="rango"]:checked')?.value, n=Number(id.value);
       return id.value!=='' && n>0 && ((range==='menor' && n<100)||(range==='mayor' && n>=100));
@@ -266,16 +281,22 @@
     });
     const lastVisible=firstIncomplete===-1?stepFields.length-1:firstIncomplete;
     stepFields.forEach((el,i)=>{el.hidden=i>lastVisible;});
-    $('dateTitle').hidden=lastVisible<8;
-    $('audioBox').hidden=firstIncomplete!==-1 || lastVisible<10;
+    const firstDate=stepFields.findIndex(x=>x.dataset.readonly);
+    $('dateTitle').hidden=lastVisible<firstDate;
+    $('audioBox').hidden=firstIncomplete!==-1;
+    updateAccountNotice();
     $('audioTitle').hidden=$('audioBox').hidden;
     updateSubmit(); updateProgress();
+  }
+  function updateAccountNotice(){
+    $('accountNotice').hidden = $('desembolso').value!=='Nueva cuenta';
   }
   function validateField(el){
     if(!el || el.hidden) return;
     const ok=validStep(el);
-    el.classList.toggle('invalid',!ok && (el.dataset.touched==='1'));
-    if(el.dataset.step==='3') $('rangoError').style.display=ok?'none':'block';
+    const nuevaCuenta=el.contains($('desembolso')) && $('desembolso').value==='Nueva cuenta';
+    el.classList.toggle('invalid',!ok && !nuevaCuenta && (el.dataset.touched==='1'));
+    if(el.dataset.kind==='rango') $('rangoError').style.display=ok?'none':'block';
   }
 
   /* ---------- Cambios después de grabar: obliga a grabar de nuevo ---------- */
@@ -284,7 +305,7 @@
       $('gestion').value, $('nombre').value.trim(), $('dui').value.trim(),
       document.querySelector('input[name="rango"]:checked')?.value || '',
       $('monto').value, $('destino').value, $('desembolso').value,
-      $('recordatorio').value, $('saludo').value
+      $('saludo').value
     ]);
   }
   function checkAudioStale(){
@@ -320,8 +341,12 @@
 
   /* ---------- Texto de la solicitud, fecha y hora ---------- */
   function money(n){ return Number(n || 0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   function fmtFecha(iso){
-    return iso ? new Date(iso+'T12:00:00').toLocaleDateString('es-SV',{day:'2-digit',month:'2-digit',year:'numeric'}) : '';
+    // Formato: 5/Diciembre/2026
+    if(!iso) return '';
+    const [y,m,d]=iso.split('-').map(Number);
+    return d+'/'+MESES[m-1]+'/'+y;
   }
   function fmtHora(hhmm){
     if(!hhmm) return '';
@@ -369,7 +394,7 @@
     const saludo=$('saludo').value || '[Saludo]';
     $('guion').textContent = 'Hola '+saludo+'. Soy: '+name+', con número de DUI: '+dui+', solicito un '+gestion+' para hoy: '+fecha+', a las '+hora+', por el monto de: '+monto+' dólares, para: '+destino+'.';
   }
-  ['gestion','nombre','dui','monto','destino','desembolso','recordatorio','fecha','hora','saludo'].forEach(id=>{
+  ['gestion','nombre','dui','monto','destino','desembolso','fecha','hora','saludo'].forEach(id=>{
     $(id).addEventListener('input',updateScript); $(id).addEventListener('change',updateScript);
   });
   document.querySelectorAll('input[name="rango"]').forEach(el=>el.addEventListener('change',()=>{updateMontoRules();revealNext();}));
@@ -470,40 +495,6 @@
     refreshAudioUI();
   }
   $('recordBtn').addEventListener('click',startRecording);
-  $('chooseAudioBtn').addEventListener('click',()=>{ $('audioFileInput').value=''; $('audioFileInput').click(); });
-  $('audioFileInput').addEventListener('change',e=>{
-    const file=e.target.files && e.target.files[0];
-    if(!file){ $('audioStatus').textContent='No seleccionaste ningún audio. Puedes pulsar Grabar para intentarlo nuevamente.'; return; }
-    if(!file.type || !file.type.startsWith('audio/')){
-      showError('Selecciona un archivo de audio válido.'); e.target.value=''; return;
-    }
-    if(file.size>MAX_BYTES){
-      showError('El audio supera el límite de 10 MB. Selecciona una grabación más corta.'); e.target.value=''; return;
-    }
-    const tempUrl=URL.createObjectURL(file);
-    const probe=new Audio();
-    probe.onloadedmetadata=()=>{
-      URL.revokeObjectURL(tempUrl);
-      if(Number.isFinite(probe.duration) && probe.duration>MAX_SECONDS){
-        showError('La grabación no puede superar cinco minutos. Selecciona un audio más corto.'); e.target.value=''; return;
-      }
-      discardAudio();
-      audioBlob=file;
-      audioSignature=formSignature();
-      audioUrl=URL.createObjectURL(file);
-      $('audioPreview').src=audioUrl;
-      $('audioPreview').style.display='block';
-      $('audioStatus').classList.remove('warn');
-      $('audioStatus').textContent='Audio seleccionado correctamente ('+Math.round(file.size/1024)+' KB). Reprodúcelo para verificarlo y luego envía tu solicitud.';
-      refreshAudioUI();
-    };
-    probe.onerror=()=>{
-      URL.revokeObjectURL(tempUrl);
-      showError('El navegador no pudo leer este audio. Prueba con otro archivo en formato MP3, WAV, M4A, OGG o WEBM.');
-      e.target.value='';
-    };
-    probe.src=tempUrl;
-  });
   $('stopBtn').addEventListener('click',stopRecording);
   $('playBtn').addEventListener('click',()=>{if(audioUrl){$('audioPreview').play();}});
   $('loanForm').addEventListener('submit',submitForm);
@@ -522,11 +513,14 @@
     $('sendingText').textContent=msg;
     $('sendingSpinner').hidden=false; $('sendingCheck').hidden=true;
     $('sendingBar').hidden=false; $('sendingNote').hidden=false;
-    $('sendingOverlay').hidden=false; document.body.style.overflow='hidden';
+    $('sendingOverlay').hidden=false; document.body.style.overflow='hidden'; sending=true;
   }
   function setSending(msg){ $('sendingText').textContent=msg; }
-  function hideSending(){ $('sendingOverlay').hidden=true; document.body.style.overflow=''; }
+  function hideSending(){ $('sendingOverlay').hidden=true; document.body.style.overflow=''; sending=false; }
+  // Avisa al navegador si el cliente intenta cerrar o recargar mientras se envía.
+  window.addEventListener('beforeunload',e=>{ if(sending){ e.preventDefault(); e.returnValue=''; } });
   async function sendingDone(){
+    sending=false;
     $('sendingTitle').textContent='¡Solicitud enviada!';
     $('sendingText').textContent='Tu información fue enviada correctamente.';
     $('sendingSpinner').hidden=true; $('sendingCheck').hidden=false;
@@ -553,7 +547,7 @@
       const audioBase64=await blobToBase64(audioBlob);
       const payload={
         gestion:$('gestion').value,nombre:$('nombre').value,dui:$('dui').value,monto:amount,
-        destino:$('destino').value,desembolso:$('desembolso').value,recordatorio:$('recordatorio').value,
+        destino:$('destino').value,desembolso:$('desembolso').value,recordatorio:'No aplica', /* se mantiene por compatibilidad con la versión anterior del script */
         fecha:$('fecha').value,hora:$('hora').value,saludo:$('saludo').value,
         audioBase64:audioBase64,audioMimeType:audioBlob.type
       };
@@ -567,7 +561,6 @@
       await fetch(APPS_SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
       await sendingDone();
       $('heroHeader').hidden=true; $('formCard').hidden=true; $('successCard').hidden=false;
-      $('requestId').textContent='Tu solicitud fue enviada. Conserva este mensaje como confirmación.';
       window.scrollTo({top:0,behavior:'smooth'});
     }catch(err){
       hideSending();
