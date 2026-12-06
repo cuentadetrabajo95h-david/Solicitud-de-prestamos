@@ -194,7 +194,10 @@
   </main>
 <script>
   const $ = id => document.getElementById(id);
+  // Pega aquí la URL /exec de la implementación web de Apps Script.
+  const APPS_SCRIPT_URL = 'PEGA_AQUI_TU_URL_DE_APPS_SCRIPT';
   let mediaRecorder = null, audioBlob = null, audioUrl = null, audioSignature = '';
+  let audioStream = null, recordedChunks = [];
   let recordingTimer = null, recordingSeconds = 0, finalizing = false;
   const MAX_SECONDS = 300;
   const MAX_BYTES = 10 * 1024 * 1024;
@@ -371,18 +374,64 @@
     if(message){ st.textContent=message; st.classList.add('warn'); }
     refreshAudioUI();
   }
-  function startRecording(){
+  async function startRecording(){
     clearError();
-    // En HtmlService de Apps Script, getUserMedia puede quedar bloqueado por
-    // la política de permisos del iframe de Google. Se utiliza el selector
-    // nativo del dispositivo; en móviles compatibles abre la grabadora del
-    // sistema y en computadoras permite elegir un audio previamente grabado.
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showError('Este navegador no permite acceder al micrófono. Abre el formulario mediante el enlace HTTPS de GitHub Pages y utiliza una versión actualizada del navegador.');
+      return;
+    }
     discardAudio();
     $('audioStatus').classList.remove('warn');
-    $('audioStatus').textContent='Abriendo la grabadora o selector de audio del dispositivo...';
-    const picker=$('audioFileInput');
-    picker.value='';
-    picker.click();
+    $('audioStatus').textContent='Solicitando permiso para utilizar el micrófono...';
+    try{
+      audioStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      const tipos=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+      const mimeType=tipos.find(t=>window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+      mediaRecorder = mimeType ? new MediaRecorder(audioStream,{mimeType}) : new MediaRecorder(audioStream);
+      recordedChunks=[];
+      mediaRecorder.discard=false;
+      mediaRecorder.ondataavailable=e=>{if(e.data && e.data.size) recordedChunks.push(e.data);};
+      mediaRecorder.onstop=()=>{
+        if(recordingTimer){clearInterval(recordingTimer);recordingTimer=null;}
+        if(audioStream){audioStream.getTracks().forEach(track=>track.stop());audioStream=null;}
+        const discarded=mediaRecorder && mediaRecorder.discard;
+        if(!discarded && recordedChunks.length){
+          const type=mediaRecorder.mimeType || recordedChunks[0].type || 'audio/webm';
+          const blob=new Blob(recordedChunks,{type});
+          if(blob.size>MAX_BYTES){
+            audioBlob=null; audioSignature='';
+            $('audioStatus').textContent='La grabación supera el límite de 10 MB. Graba una nota más corta.';
+            $('audioStatus').classList.add('warn');
+          } else {
+            audioBlob=blob; audioSignature=formSignature();
+            if(audioUrl) URL.revokeObjectURL(audioUrl);
+            audioUrl=URL.createObjectURL(audioBlob);
+            $('audioPreview').src=audioUrl; $('audioPreview').style.display='block';
+            $('audioStatus').classList.remove('warn');
+            $('audioStatus').textContent='Grabación lista ('+Math.floor(recordingSeconds/60)+':'+String(recordingSeconds%60).padStart(2,'0')+'). Reprodúcela para verificarla y luego envía tu solicitud.';
+          }
+        } else if(discarded){
+          $('audioStatus').textContent='Los datos cambiaron. Graba nuevamente tu solicitud.';
+        }
+        finalizing=false; refreshAudioUI(); revealNext();
+      };
+      mediaRecorder.start(1000);
+      recordingSeconds=0;
+      $('audioBox').classList.add('recording');
+      $('audioStatus').classList.remove('warn'); setRecordingStatus();
+      recordingTimer=setInterval(()=>{
+        recordingSeconds++; setRecordingStatus();
+        if(recordingSeconds>=MAX_SECONDS) stopRecording();
+      },1000);
+      refreshAudioUI();
+    }catch(err){
+      if(audioStream){audioStream.getTracks().forEach(track=>track.stop());audioStream=null;}
+      const msg=err && err.name==='NotAllowedError' ? 'No se concedió permiso para usar el micrófono. Revisa el permiso del sitio en tu navegador y vuelve a pulsar Grabar.' :
+        err && err.name==='NotFoundError' ? 'No se encontró un micrófono disponible en este dispositivo.' :
+        'No se pudo iniciar el micrófono. Verifica que ninguna otra aplicación lo esté utilizando e inténtalo nuevamente.';
+      $('audioStatus').textContent=msg; $('audioStatus').classList.add('warn');
+      showError(msg); finalizing=false; refreshAudioUI();
+    }
   }
   function stopRecording(){
     if(recordingTimer){clearInterval(recordingTimer);recordingTimer=null;}
@@ -462,14 +511,16 @@
         fecha:$('fecha').value,hora:$('hora').value,saludo:$('saludo').value,
         audioBase64:audioBase64,audioMimeType:audioBlob.type
       };
-      google.script.run.withSuccessHandler(res=>{
-        $('formCard').hidden=true; $('successCard').hidden=false;
-        $('requestId').textContent='Número de solicitud: '+res.id;
-        window.scrollTo({top:0,behavior:'smooth'});
-      }).withFailureHandler(err=>{
-        showError(err && err.message ? err.message : 'No se pudo enviar la solicitud. Intenta nuevamente.');
-        $('submitBtn').disabled=false; $('submitBtn').textContent='Enviar solicitud';
-      }).enviarSolicitud(payload);
+      if(!APPS_SCRIPT_URL || APPS_SCRIPT_URL.indexOf('https://script.google.com/macros/s/')!==0){
+        throw new Error('Falta configurar la URL de Apps Script en la constante APPS_SCRIPT_URL del archivo index.html.');
+      }
+      // Apps Script no habilita CORS para una llamada fetch normal desde GitHub Pages.
+      // Se envía como text/plain y no-cors; el servidor procesa la solicitud aunque
+      // el navegador no permita leer la respuesta entre dominios.
+      await fetch(APPS_SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
+      $('formCard').hidden=true; $('successCard').hidden=false;
+      $('requestId').textContent='Tu solicitud fue enviada. Conserva este mensaje como confirmación.';
+      window.scrollTo({top:0,behavior:'smooth'});
     }catch(err){
       showError(err.message||'No se pudo preparar el audio.');
       $('submitBtn').disabled=false; $('submitBtn').textContent='Enviar solicitud';
@@ -483,13 +534,9 @@
     if(!$('saludo').value) $('saludo').value=c.saludo;
     updateScript(); revealNext();
   }
-  if(window.google && google.script && google.script.run){
-    google.script.run.withSuccessHandler(cfg=>{
-      aplicarFechaHora(cfg.fecha,cfg.hora);
-      if(!$('saludo').value) $('saludo').value=cfg.saludo;
-      updateScript(); revealNext();
-    }).withFailureHandler(usarHoraLocal).obtenerConfiguracionFormulario();
-  } else { usarHoraLocal(); }
+  // GitHub Pages es el frontend: fecha, hora y saludo se calculan localmente
+  // con la zona horaria de El Salvador, sin depender de google.script.run.
+  usarHoraLocal();
   revealNext();
 </script>
 </body>
