@@ -140,7 +140,7 @@
             <div class="field-error">Selecciona dónde deseas recibir el desembolso.</div>
             <div class="account-notice" id="accountNotice" role="status" hidden>
               <p>Para continuar con tu solicitud, primero debes notificar el cambio de cuenta de banco.</p>
-              <a class="btn-wa" href="https://wa.me/50374934571?text=Hola%2C%20necesito%20que%20mi%20nuevo%20pr%C3%A9stamo%20sea%20depositado%20a%20otra%20cuenta%20diferente.%20Me%20ayuda%20por%20favor." target="_blank" rel="noopener">Notificar cambio de cuenta de banco</a>
+              <a class="btn-wa" id="accountWaBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">Notificar cambio de cuenta de banco</a>
             </div>
           </div>
           <div class="field" data-step="2" hidden>
@@ -217,7 +217,7 @@
     <section class="card success" id="successCard" hidden>
       <div class="check">✓</div>
       <p class="success-text">Tu solicitud fue recibida correctamente.</p>
-      <a class="btn-wa" id="confirmBtn" href="https://wa.me/50374934571?text=Hola%2C%20le%20confirmo%20que%20ya%20envi%C3%A9%20la%20solicitud%20de%20mi%20pr%C3%A9stamo%2C%20puede%20revisar%20por%20favor." target="_blank" rel="noopener">Confirmar que llené solicitud</a>
+      <a class="btn-wa" id="confirmBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">Confirmar que llené solicitud</a>
     </section>
   </main>
   <div class="overlay" id="sendingOverlay" role="alertdialog" aria-modal="true" aria-labelledby="sendingTitle" aria-describedby="sendingText" hidden>
@@ -234,6 +234,37 @@
   const $ = id => document.getElementById(id);
   // Pega aquí la URL /exec de la implementación web de Apps Script.
   const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzc9KOBkTMvM0ydqefFmgc40nVOS1lvkG6ToVHG3_15ra0BMFjrdiZvno5Dpz0YEVzm/exec';
+
+  // Carga el teléfono de Empresa[Teléfono] desde Apps Script (la clave de AppSheet nunca llega al navegador).
+  window.recibirTelefonoEmpresa = function(data) {
+    if (!data || !data.ok || !data.telefono) {
+      console.error('No se pudo cargar el teléfono empresarial desde AppSheet.', data && data.error);
+      return;
+    }
+    const telefono = String(data.telefono).replace(/\D/g, '');
+    const btnCambio = $('accountWaBtn');
+    const btnConfirmar = $('confirmBtn');
+    const mensajeCambio = 'Hola, necesito que mi nuevo préstamo sea depositado a otra cuenta diferente. Me ayuda por favor.';
+    const mensajeConfirmacion = 'Hola, le confirmo que ya envié la solicitud de mi préstamo, puede revisar por favor.';
+
+    if (btnCambio) {
+      btnCambio.href = 'https://wa.me/' + telefono + '?text=' + encodeURIComponent(mensajeCambio);
+      btnCambio.removeAttribute('aria-disabled');
+    }
+    if (btnConfirmar) {
+      btnConfirmar.href = 'https://wa.me/' + telefono + '?text=' + encodeURIComponent(mensajeConfirmacion);
+      btnConfirmar.removeAttribute('aria-disabled');
+    }
+  };
+
+  (function cargarTelefonoEmpresa() {
+    const script = document.createElement('script');
+    script.src = APPS_SCRIPT_URL + '?action=telefonoWhatsApp&callback=recibirTelefonoEmpresa';
+    script.onerror = function() {
+      console.error('No se pudo conectar con Apps Script para obtener el teléfono de WhatsApp.');
+    };
+    document.head.appendChild(script);
+  })();
   let mediaRecorder = null, audioBlob = null, audioUrl = null, audioSignature = '';
   let audioStream = null, recordedChunks = [];
   let recordingTimer = null, recordingSeconds = 0, finalizing = false, sending = false;
